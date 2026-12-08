@@ -229,6 +229,8 @@ export function createToaster() {
   /** Run a toast's action. A returned patch morphs the toast in place; otherwise it closes. */
   function act(id: string, which: 'action' | 'secondary' = 'action') {
     const current = find(id);
+    // A closing toast stays clickable during its exit animation; late clicks must not run the handler again.
+    if (!current || current.phase === 'closing' || current.phase === 'exit') return;
     const caller = owner.get(id);
     const result = current?.[which]?.onClick();
     // The handler may replace this slot synchronously. Never mutate or close its new owner.

@@ -96,6 +96,31 @@ test('act(): a returned patch morphs the toast in place, nothing returned dismis
   mock.timers.reset();
 });
 
+test('act() is inert while the toast is closing', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    const t = createToaster();
+    let calls = 0;
+    const id = t.warning('Delete item?', {
+      duration: 10_000,
+      action: { label: 'Delete', onClick: () => { calls += 1; } },
+      secondary: { label: 'Cancel', onClick: () => { calls += 10; } },
+    });
+    mock.timers.tick(TIMING.openDelay);
+    t.act(id);
+    assert.equal(t.getState().toasts[0]?.phase, 'closing');
+    t.act(id);
+    t.act(id, 'secondary');
+    assert.equal(calls, 1, 'a second activation during closing must not run the handler');
+    mock.timers.tick(TIMING.closing);
+    assert.equal(t.getState().toasts[0]?.phase, 'exit');
+    t.act(id);
+    assert.equal(calls, 1, 'activation during exit must not run the handler');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('async action closes immediately, rather than treating its Promise as a patch', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   try {
