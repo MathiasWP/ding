@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.0.10",
+    "slug": "0-0-10",
+    "date": "2026-12-08",
+    "summary": "Actions ignore clicks once a toast closes",
+    "description": "Changes in Ding 0.0.10: toast actions ignore clicks once a toast starts closing.",
+    "body": "<section class=\"entry\" aria-labelledby=\"closing-010\">\n        <h2 id=\"closing-010\">An action runs once per toast <span class=\"tag\">Fixed</span></h2>\n        <p>Clicking a toast's action starts closing the toast, but the pill stays on screen for its 340&nbsp;ms closing animation. A second click in that window used to run the handler again, so a destructive action like Delete could fire twice. Ding now ignores action and secondary clicks once a toast is closing or leaving, in React, Svelte, Vue and plain DOM. A programmatic call that morphs the toast while it is still opening works as before.</p>\n        <p class=\"credit\">Reported by <a href=\"https://github.com/netanelnagar\">netanelnagar</a> in <a href=\"https://github.com/YusufCeng1z/ding/issues/52\">issue 52</a>.</p>\n      </section>"
+  },
+  {
     "version": "0.0.9",
     "slug": "0-0-9",
     "date": "2026-11-20",
