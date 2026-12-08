@@ -184,6 +184,24 @@ describe('mountToaster', () => {
     }
   });
 
+  it('measures only slots that displace another toast', () => {
+    mount();
+    toast.error('Older');
+    const older = viewport().querySelector<HTMLElement>('.tst-slot')!;
+    const height = vi.spyOn(older, 'offsetHeight', 'get');
+    vi.advanceTimersByTime(32);
+    expect(height).not.toHaveBeenCalled();
+    const id = toast.error('Newer');
+    const newer = viewport().lastElementChild as HTMLElement;
+    Object.defineProperty(newer, 'offsetHeight', { get: () => 48 });
+    vi.advanceTimersByTime(32);
+    expect(older.style.getPropertyValue('--tst-ey')).toBe('56px');
+    expect(height).not.toHaveBeenCalled();
+    toast.dismiss(id);
+    vi.advanceTimersByTime(32);
+    expect(older.style.getPropertyValue('--tst-ey')).toBe('0px');
+  });
+
   it('keeps keyboard shortcuts when one of two mounted toasters unmounts', () => {
     mount();
     const second = mountToaster({ position: 'bottom-right' });

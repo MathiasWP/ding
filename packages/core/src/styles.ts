@@ -64,7 +64,7 @@ transition-property:transform,opacity;transition-duration:var(--tst-stack-dur),.
 .tst-viewport[data-position$=right] .tst-slot{right:var(--tst-pad)}
 /* --c: status color for the glyph · --fill/--on: status surface + its text (used by filled styles) */
 .tst{--c:var(--tst-fg);--fill:var(--tst-bg);--on:var(--tst-fg);--tp:0;--ap:0;position:relative;box-sizing:border-box;width:var(--tst-size);height:var(--tst-size);border:1px solid transparent;
-border-radius:var(--r,min(var(--tst-radius),calc(var(--tst-size)/2)));overflow:hidden;color:var(--on);background:var(--fill);box-shadow:var(--tst-shadow);
+border-radius:var(--tst-radius);overflow:hidden;color:var(--on);background:var(--fill);box-shadow:var(--tst-shadow);
 translate:0 var(--tst-y0);scale:var(--tst-enter-scale,.5);opacity:0;will-change:translate,scale}
 .tst[data-settled]{will-change:auto}
 .tst[data-settled] .tst-body{filter:none;transform:none}

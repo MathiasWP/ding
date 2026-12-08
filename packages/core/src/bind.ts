@@ -9,6 +9,7 @@ const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
  * A held toast (an error, a button) stays while quick toasts come and go, so several can be on screen at once.
  * They sit in one column, the newest next to the screen edge (older ones are pushed away), as --tst-ey on each slot. Computed once per frame.
  */
+const viewportSlots = new WeakMap<Element, Set<HTMLElement>>();
 const layoutPending = new Set<Element>();
 let layoutQueued = false;
 function scheduleLayout(vp: Element | null) {
@@ -20,25 +21,32 @@ function scheduleLayout(vp: Element | null) {
     layoutQueued = false;
     for (const vp of layoutPending) {
       if (!vp.isConnected) continue;
-      const gap = parseFloat(getComputedStyle(vp).getPropertyValue('--tst-gap')) || 8;
-      const slots = [...vp.querySelectorAll<HTMLElement>('.tst-slot')]
-        .map((s) => [Number(s.style.getPropertyValue('--tst-i')) || 0, s] as const)
-        .sort((a, b) => a[0] - b[0]);
-      const phaseOf = (s: HTMLElement) => s.firstElementChild?.getAttribute('data-phase');
-      const open = slots.filter(([, s]) => phaseOf(s) === 'enter' || phaseOf(s) === 'open').length;
-      if (open > 1) vp.setAttribute('data-list', '');
-      else if (slots.length <= 1) vp.removeAttribute('data-list');
-      let acc = 0;
-      for (const [, s] of slots) {
-        const v = `${acc}px`;
+      const slots = [...(viewportSlots.get(vp) ?? [])];
+      if (slots.length > 1) {
+        slots.sort((a, b) => Number(a.style.getPropertyValue('--tst-i')) - Number(b.style.getPropertyValue('--tst-i')));
+      }
+      const gap = slots.length > 1 ? parseFloat(getComputedStyle(vp).getPropertyValue('--tst-gap')) || 8 : 0;
+      let open = 0;
+      let offset = 0;
+      const offsets = slots.map((slot, index) => {
+        const y = offset;
+        const phase = slot.firstElementChild?.getAttribute('data-phase');
+        if (phase === 'enter' || phase === 'open') {
+          open++;
+          if (index < slots.length - 1) offset += slot.offsetHeight + gap;
+        }
+        return y;
+      });
+      if (slots.length <= 1) vp.removeAttribute('data-list');
+      else if (open > 1) vp.setAttribute('data-list', '');
+      for (const [index, s] of slots.entries()) {
+        const v = `${offsets[index]}px`;
         if (!s.style.getPropertyValue('--tst-ey')) {
           // first placement: no glide from the top, the toast appears where it belongs
           s.setAttribute('data-new', '');
           requestAnimationFrame(() => requestAnimationFrame(() => s.removeAttribute('data-new')));
         }
         if (s.style.getPropertyValue('--tst-ey') !== v) s.style.setProperty('--tst-ey', v);
-        // a toast that is closing no longer takes room, so the ones below glide up while it leaves
-        if (phaseOf(s) !== 'closing' && phaseOf(s) !== 'exit') acc += s.offsetHeight + gap;
       }
     }
     layoutPending.clear();
@@ -57,12 +65,6 @@ function watchMotion(slot: HTMLElement, id: string, t: Toaster): () => void {
   const SIZE = parseFloat(cs.getPropertyValue('--tst-size')) || 44;
   const dir = Number(cs.getPropertyValue('--tst-dir')) || -1;
   const Y0 = dir * (SIZE + (parseFloat(cs.getPropertyValue('--tst-pad')) || 16) + 24);
-  let maxR = 24; // re-read each frame so a changed --tst-radius shows up on an open toast
-  const readR = () => {
-    const v = parseFloat(cs.getPropertyValue('--tst-radius'));
-    return (maxR = Number.isNaN(v) ? 24 : v); // 0 is a valid radius: square corners
-  };
-  readR();
   const num = (name: string, d: number) => {
     const v = parseFloat(cs.getPropertyValue(name));
     return Number.isNaN(v) ? d : v;
@@ -89,7 +91,6 @@ function watchMotion(slot: HTMLElement, id: string, t: Toaster): () => void {
     const k = s0 + (1 - s0) * e;
     pill.style.width = `${w.x}px`;
     pill.style.height = `${h.x}px`;
-    pill.style.setProperty('--r', `${Math.min(h.x / 2, readR())}px`);
     pill.style.translate = `${x.x}px ${y.x}px`;
     pill.style.scale = `${k * (1 - stretch * 0.7) * (1 + squash * 0.5)} ${k * (1 + stretch) * (1 - squash)}`;
     pill.style.opacity = String(clamp(e * 2));
@@ -136,7 +137,13 @@ function watchMotion(slot: HTMLElement, id: string, t: Toaster): () => void {
     if (phase === 'open') (aim(), kick());
   };
 
-  const lro = new ResizeObserver(() => scheduleLayout(slot.parentElement));
+  const viewport = slot.parentElement;
+  const slots = (viewport && viewportSlots.get(viewport)) ?? new Set<HTMLElement>();
+  slots.add(slot);
+  if (viewport) viewportSlots.set(viewport, slots);
+  const lro = new ResizeObserver(() => {
+    if (slots.size > 1) scheduleLayout(viewport);
+  });
   lro.observe(slot);
   scheduleLayout(slot.parentElement);
   const ro = new ResizeObserver(measure);
@@ -156,7 +163,6 @@ function watchMotion(slot: HTMLElement, id: string, t: Toaster): () => void {
   let lastType = t.getState().toasts.find((e) => e.id === id)?.type;
   let count = t.getState().toasts.find((x) => x.id === id)?.count ?? 1;
   const unsub = t.subscribe(() => {
-    scheduleLayout(slot.parentElement);
     const it = t.getState().toasts.find((x) => x.id === id);
     if (!it) return;
     if (it.count > count && phase === 'open') {
@@ -170,6 +176,7 @@ function watchMotion(slot: HTMLElement, id: string, t: Toaster): () => void {
     }
     if (it.phase === phase) return;
     phase = it.phase;
+    if (slots.size > 1) scheduleLayout(viewport);
     if (phase === 'closing') {
       // closing has its own motion: firmer, no overshoot, and a small swell before it collapses
       w.tune({ stiffness: 380, damping: 36 });
@@ -280,6 +287,8 @@ function watchMotion(slot: HTMLElement, id: string, t: Toaster): () => void {
     spin?.cancel();
     ro.disconnect();
     lro.disconnect();
+    slots.delete(slot);
+    scheduleLayout(viewport);
     mo.disconnect();
     unsub();
     ghost?.remove();
